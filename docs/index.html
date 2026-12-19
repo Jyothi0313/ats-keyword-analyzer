@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATS Resume &amp; JD Keyword Matcher (NLP TF-IDF)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 1.5rem;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 1.25rem; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+    .sub { margin: 0.25rem 0 0; color: var(--muted); }
+    .mode-pill { font-size: 0.82rem; padding: 0.3rem 0.7rem; border-radius: 999px; background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.15rem; }
+    .row-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.9rem; }
+    .field { display: flex; flex-direction: column; gap: 0.3rem; margin-block-end: 0.9rem; }
+    label { font-size: 0.9rem; font-weight: 600; }
+    input, textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      padding: 0.65rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible, .table-wrapper:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    :is(input, textarea):user-invalid { border-color: #ef4444; }
+    .btn {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      padding: 0.7rem 1.1rem;
+      min-height: 44px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .score-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+    .metric { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; }
+    .metric-val { font-size: 1.45rem; font-weight: 700; color: var(--good); }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+    .chip { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; }
+    .chip-good { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+    .chip-miss { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .table-wrapper { overflow: auto; max-inline-size: 100%; container-type: inline-size; border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
+    caption { text-align: left; padding: 0.6rem 0.75rem; font-weight: 600; color: var(--muted); }
+    thead { background: #0f172a; }
+    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; }
+    @container (width < 560px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { border-bottom: 2px solid var(--border); padding: 0.4rem 0; }
+      td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>ATS Resume &amp; Job Description Matcher</h1>
+        <p class="sub">TF-IDF Cosine Similarity &amp; Keyword Gap Analyzer</p>
+      </div>
+      <span class="mode-pill" id="mode-pill">Connecting...</span>
+    </header>
+
+    <section class="panel" aria-labelledby="scan-heading">
+      <h2 id="scan-heading">Analyze Resume Fit</h2>
+      <form id="analyze-form" aria-labelledby="scan-heading">
+        <div class="row-2">
+          <div class="field">
+            <label for="job_title">Target Role *</label>
+            <input id="job_title" name="job_title" required value="AI &amp; Social Media Marketing Intern" />
+          </div>
+          <div class="field">
+            <label for="company">Company *</label>
+            <input id="company" name="company" required value="Sample Startup" />
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="resume_text">Resume Text *</label>
+            <textarea id="resume_text" name="resume_text" required>B.E. Computer Science student (8.7 GPA) skilled in Python, Java, SQL, MySQL, HTML, CSS, JavaScript, Git. Built NLP AI Notes Summarizer and led Smart India Hackathon team. AWS Generative AI Foundations certified.</textarea>
+          </div>
+          <div class="field">
+            <label for="jd_text">Job Description *</label>
+            <textarea id="jd_text" name="jd_text" required>Seeking a part-time intern skilled in Python, SQL, Social Media Marketing, Content Creation, Reels, Canva, and Generative AI workflows to support marketing analytics.</textarea>
+          </div>
+        </div>
+        <button type="submit" class="btn">Run NLP Match</button>
+      </form>
+    </section>
+
+    <section class="panel" id="results" hidden aria-live="polite">
+      <h2>Match Breakdown</h2>
+      <div class="score-box">
+        <div class="metric"><div class="metric-val" id="r-score">0%</div><div>Overall ATS Score</div></div>
+        <div class="metric"><div class="metric-val" id="r-cos">0%</div><div>TF-IDF Cosine Similarity</div></div>
+        <div class="metric"><div class="metric-val" id="r-cov">0%</div><div>Keyword Coverage</div></div>
+      </div>
+      <p><strong>Matched Keywords:</strong></p>
+      <div class="chips" id="r-matched"></div>
+      <p style="margin-top:0.8rem"><strong>Missing High-Signal Keywords:</strong></p>
+      <div class="chips" id="r-missing"></div>
+      <ul id="r-sugg"></ul>
+    </section>
+
+    <section class="panel">
+      <div tabindex="0" role="region" aria-labelledby="hist-cap" class="table-wrapper">
+        <table>
+          <caption id="hist-cap">Recent Scan History</caption>
+          <thead>
+            <tr><th>Role</th><th>Company</th><th>ATS Score</th><th>Cosine</th><th>Top Missing</th></tr>
+          </thead>
+          <tbody id="hist-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const LS_KEY = 'ats_matcher_scans_v1';
+    const STOPWORDS = new Set(['a','an','the','and','or','but','in','on','at','to','for','of','with','by','from','as','is','are','was','were','be','been','being','have','has','had','do','does','did','will','would','could','should','can','may','might','must','shall','this','that','these','those','we','you','your','our','they','their','it','its','if','not','no','also','into','about','using','across','work','working','role','team']);
+    const CURATED = new Set(['python','java','sql','mysql','html','css','javascript','git','github','nlp','ai','genai','machine','learning','analytics','data','excel','seo','sem','canva','reels','social','media','marketing','content','copywriting','strategy','research','crm','meta','ads','figma','api','rest','sqlite','oop','dbms','algorithms','communication']);
+    let usingApi = false;
+
+    function tokenize(text) {
+      return (text.toLowerCase().match(/[a-z0-9+#.]{2,}/g) || [])
+        .map((t) => t.replace(/^\.+|\.+$/g, ''))
+        .filter((t) => t && !STOPWORDS.has(t));
+    }
+
+    function analyzeLocally(resumeText, jdText) {
+      const toksA = tokenize(resumeText);
+      const toksB = tokenize(jdText);
+      const tfA = new Map();
+      const tfB = new Map();
+      toksA.forEach((t) => tfA.set(t, (tfA.get(t) || 0) + 1));
+      toksB.forEach((t) => tfB.set(t, (tfB.get(t) || 0) + 1));
+      const vocab = new Set([...tfA.keys(), ...tfB.keys()]);
+
+      let dot = 0, normA = 0, normB = 0;
+      for (const term of vocab) {
+        const df = (tfA.has(term) ? 1 : 0) + (tfB.has(term) ? 1 : 0);
+        const idf = Math.log(3 / (df + 1)) + 1.0;
+        const va = tfA.has(term) ? (tfA.get(term) / toksA.length) * idf : 0;
+        const vb = tfB.has(term) ? (tfB.get(term) / toksB.length) * idf : 0;
+        dot += va * vb;
+        normA += va * va;
+        normB += vb * vb;
+      }
+      const cosinePct = normA > 0 && normB > 0 ? Number(((dot / (Math.sqrt(normA) * Math.sqrt(normB))) * 100).toFixed(2)) : 0;
+      const jdImportant = [...tfB.keys()].sort((x, y) => {
+        const cx = (CURATED.has(x) ? 1000 : 0) + tfB.get(x) * 10 + x.length;
+        const cy = (CURATED.has(y) ? 1000 : 0) + tfB.get(y) * 10 + y.length;
+        return cy - cx;
+      }).slice(0, 30);
+
+      const matched = jdImportant.filter((k) => tfA.has(k));
+      const missing = jdImportant.filter((k) => !tfA.has(k));
+      const coveragePct = Number(((matched.length / Math.max(1, jdImportant.length)) * 100).toFixed(2));
+      const scorePct = Number((0.55 * coveragePct + 0.45 * cosinePct).toFixed(2));
+      const suggestions = [];
+      if (missing.length) suggestions.push(`Add missing high-signal keywords where truthful: ${missing.slice(0, 5).join(', ')}.`);
+      suggestions.push(scorePct < 60
+        ? 'Tailor your top 2 project bullets to mirror the job description verbs and tools.'
+        : 'Strong keyword alignment! Quantify 1-2 project outcomes with clear metrics.');
+
+      return {
+        match_score_pct: scorePct,
+        cosine_similarity_pct: cosinePct,
+        keyword_coverage_pct: coveragePct,
+        matched_keywords: matched.slice(0, 15),
+        missing_keywords: missing.slice(0, 15),
+        suggestions,
+      };
+    }
+
+    function renderHistory(scans) {
+      const tbody = document.getElementById('hist-body');
+      tbody.innerHTML = '';
+      for (const s of scans) {
+        const tr = document.createElement('tr');
+        const cols = [
+          ['Role', s.job_title],
+          ['Company', s.company],
+          ['ATS Score', s.match_score_pct + '%'],
+          ['Cosine', s.cosine_similarity_pct + '%'],
+          ['Top Missing', (s.missing_keywords || []).slice(0, 4).join(', ') || 'None'],
+        ];
+        for (const [lbl, val] of cols) {
+          const td = document.createElement('td');
+          td.dataset.label = lbl;
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadHistory() {
+      const pill = document.getElementById('mode-pill');
+      try {
+        const res = await fetch('/api/history');
+        if (!res.ok) throw new Error('API unavailable');
+        const data = await res.json();
+        usingApi = true;
+        pill.textContent = 'Backend: Python + SQLite';
+        renderHistory(data.scans);
+      } catch {
+        usingApi = false;
+        pill.textContent = 'Live Browser Mode (TF-IDF in JS)';
+        const scans = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+        renderHistory(scans);
+      }
+    }
+
+    document.getElementById('analyze-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      let data;
+      if (usingApi) {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) return;
+        data = await res.json();
+      } else {
+        data = analyzeLocally(payload.resume_text, payload.jd_text);
+        const scans = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+        scans.unshift({ job_title: payload.job_title, company: payload.company, ...data });
+        localStorage.setItem(LS_KEY, JSON.stringify(scans.slice(0, 25)));
+      }
+
+      document.getElementById('results').hidden = false;
+      document.getElementById('r-score').textContent = data.match_score_pct + '%';
+      document.getElementById('r-cos').textContent = data.cosine_similarity_pct + '%';
+      document.getElementById('r-cov').textContent = data.keyword_coverage_pct + '%';
+
+      const mBox = document.getElementById('r-matched');
+      mBox.innerHTML = '';
+      for (const k of data.matched_keywords) {
+        const span = document.createElement('span');
+        span.className = 'chip chip-good';
+        span.textContent = k;
+        mBox.appendChild(span);
+      }
+
+      const missBox = document.getElementById('r-missing');
+      missBox.innerHTML = '';
+      for (const k of data.missing_keywords) {
+        const span = document.createElement('span');
+        span.className = 'chip chip-miss';
+        span.textContent = k;
+        missBox.appendChild(span);
+      }
+
+      const ul = document.getElementById('r-sugg');
+      ul.innerHTML = '';
+      for (const s of data.suggestions) {
+        const li = document.createElement('li');
+        li.textContent = s;
+        ul.appendChild(li);
+      }
+      loadHistory();
+    });
+
+    loadHistory();
+  </script>
+</body>
+</html>
